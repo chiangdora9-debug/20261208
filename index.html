@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>p5.js + Three.js 3D 水上平台集章冒險</title>
+    <link rel="stylesheet" type="text/css" href="style.css" />
+
+    <script src="libraries/p5.min.js" onerror="this.onerror=null;this.src='https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js';"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cfchen58.synology.me:3443/mp.js"></script>
+    <style>
+      /* 右下角多人連線、進度與聊天面板 */
+      #multiplayer-hud {
+        position: fixed;
+        bottom: 14px;
+        right: 14px;
+        width: 280px;
+        max-height: 62vh;
+        overflow-y: auto;
+        background: rgba(15, 23, 42, 0.88);
+        backdrop-filter: blur(6px);
+        color: #f8fafc;
+        padding: 12px 14px;
+        border-radius: 14px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+        z-index: 12;
+        font-size: 12px;
+      }
+      #multiplayer-hud h3 {
+        margin: 0 0 6px 0;
+        font-size: 14px;
+        color: #fde047;
+      }
+      #mp-conn-status {
+        font-size: 11px;
+        color: #93c5fd;
+        margin-bottom: 8px;
+      }
+      .mp-btn-row {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .mp-btn {
+        flex: 1;
+        padding: 5px 8px;
+        border: none;
+        border-radius: 6px;
+        background: #2563eb;
+        color: #fff;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      .mp-chat-row {
+        display: flex;
+        gap: 6px;
+        margin-bottom: 8px;
+      }
+      .mp-chat-row input {
+        flex: 1;
+        padding: 4px 8px;
+        border-radius: 6px;
+        border: 1px solid #475569;
+        background: #1e293b;
+        color: #fff;
+        font-size: 11px;
+      }
+      #mp-chat-log {
+        max-height: 110px;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        font-size: 11px;
+      }
+      .mp-chat-msg {
+        background: rgba(255, 255, 255, 0.08);
+        padding: 4px 7px;
+        border-radius: 6px;
+        word-break: break-all;
+      }
+    </style>
+  </head>
+
+  <body>
+    <!-- 左上角集章進度面板 -->
+    <div id="stamp-hud">
+      <div class="stamp-title">🗺️ 集章進度：<span id="stamp-count">0</span> / 5</div>
+      <ul id="stamp-checklist"></ul>
+    </div>
+
+    <!-- 全收集完成提示 -->
+    <div id="complete-banner" class="hidden">
+      🎉 恭喜完成全部 5 個集章！水上平台探險大成功！
+    </div>
+
+    <!-- 下方地點說明欄 -->
+    <div id="location-info-box" class="hidden">
+      <div id="info-header"></div>
+      <p id="info-desc"></p>
+    </div>
+
+    <!-- 右上角操作按鈕與提示 -->
+    <div id="hud-bar">
+      <button id="btn-open-customizer" class="hud-btn">⚙️ 設定角色外觀</button>
+      <div class="hud-tip">點擊標籤或陸地/橋樑移動 ｜ 拖曳旋轉視角 ｜ 滾輪縮放</div>
+    </div>
+
+    <!-- 右下角多人連線與進度/聊天面板 -->
+    <div id="multiplayer-hud">
+      <h3>🌐 全班連線狀態</h3>
+      <div id="mp-conn-status">連線中...</div>
+      <div id="mp-progress-text" style="margin-bottom: 6px; color: #fde68a;">
+        集章進度：0 / 5
+      </div>
+      <div class="mp-btn-row">
+        <button type="button" id="btn-sync-progress" class="mp-btn">同步目前進度</button>
+      </div>
+      <div class="mp-chat-row">
+        <input type="text" id="input-mp-chat" maxlength="100" placeholder="輸入聊天訊息..." />
+        <button type="button" id="btn-send-chat" class="mp-btn">傳送</button>
+      </div>
+      <div id="mp-chat-log"></div>
+    </div>
+
+    <!-- 玩家角色自訂視窗 -->
+    <div id="customizer-overlay" class="overlay">
+      <div class="panel">
+        <h2>創建你的 3D 角色</h2>
+
+        <div class="form-group">
+          <label for="input-nickname">玩家暱稱</label>
+          <input type="text" id="input-nickname" value="淡水探險家" maxlength="12" placeholder="輸入暱稱..." />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="input-shirt">上衣顏色</label>
+            <input type="color" id="input-shirt" value="#3b82f6" />
+          </div>
+          <div class="form-group">
+            <label for="input-hair">頭髮顏色</label>
+            <input type="color" id="input-hair" value="#3f2305" />
+          </div>
+        </div>
+
+        <div class="checkbox-group">
+          <label class="checkbox-item">
+            <input type="checkbox" id="input-hat" checked />
+            <span>戴帽子</span>
+          </label>
+          <label class="checkbox-item">
+            <input type="checkbox" id="input-backpack" checked />
+            <span>背背包</span>
+          </label>
+          <label class="checkbox-item">
+            <input type="checkbox" id="input-pet" checked />
+            <span>帶寵物</span>
+          </label>
+        </div>
+
+        <button type="button" id="btn-confirm-player" class="primary-btn">進入水上平台</button>
+      </div>
+    </div>
+
+    <script src="scene.js"></script>
+    <script src="sketch.js"></script>
+  </body>
+</html>
